@@ -1,0 +1,21 @@
+{
+  "machine": "arm64",
+  "system": "Darwin",
+  "release": "27.2.0",
+  "os_version": "27.2.1",
+  "logical_cpus": 12,
+  "python": "3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "make": "mkdir -p build\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O0 -DSTAGE=1 src/main.cpp -o build/v0\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=1 src/main.cpp -o build/v1\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=2 src/main.cpp -o build/v2\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=3 src/main.cpp -o build/v3\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=4 src/main.cpp -o build/v4\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O1 -DSTAGE=1 src/main.cpp -o build/o1\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O2 -DSTAGE=1 src/main.cpp -o build/o2\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=1 -DPROFILE src/main.cpp -o build/profile1\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=2 -DPROFILE src/main.cpp -o build/profile2\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=3 -DPROFILE src/main.cpp -o build/profile3\nclang++ -std=c++20 -Wall -Wextra -Wpedantic -O3 -DSTAGE=4 -DPROFILE src/main.cpp -o build/profile4",
+  "repeats": 5,
+  "warmup": 1,
+  "seed": 42,
+  "order_seed": 741,
+  "source": {
+    "src/main.cpp": "dc043ae4c37a975fef3d7a2ff3c232bb29a2e5d78bf26a8432a833e5a8863a6a",
+    "Makefile": "7295f23be766b7d9903e72d066999e991239f448427dae9a2e0321881a04c907",
+    "scripts/bench.py": "9de61e3e57faf5cc3ff15744911ab24a8539d7804a63a20d94fff34a60ee1d57",
+    "scripts/generate.py": "134f25a9bfa5d907efa2c6a127e20348a8cb2576a79c63826eb8d9e83557a166",
+    "scripts/reference.py": "87ceabd8f9849579aa9a61c9ea60d10c32a7b39960682ee8ddb84eb8796a4eba"
+  }
+}

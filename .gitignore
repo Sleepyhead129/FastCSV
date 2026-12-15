@@ -1,0 +1,6 @@
+build/
+__pycache__/
+*.pyc
+results/quick/
+data/measurements.csv
+.DS_Store

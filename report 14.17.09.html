@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单线程 CSV 气温聚合的性能优化</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#183146;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:940px;margin:30px auto;background:white;padding:5% 6%;padding:min(6vw,60px);box-shadow:0 4px 24px #102b4010}
+h1,h2,h3,b,strong{line-height:1.35}h1{font-size:clamp(25px,4vw,36px);margin:.45em 0}h2{margin-top:1.55em;border-top:1px solid #d5e0e3;padding-top:1em;font-size:22px}
+small,a,h3{color:#00796e}small{font-weight:700;letter-spacing:1px}h3{font-size:17px}
+.bar{display:grid;grid-template-columns:8em 1fr 4em;align-items:center;gap:.7em;margin:10px 0;font-size:.88em}
+.bar div{background:#edf2f5}.bar i{background:#5a809a;height:18px;display:block}.bar:last-child i{background:#00796e}
+.bar strong{text-align:right}aside{background:#eaf7f4;padding:16px 20px;border-left:4px solid #008873}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:.91em}
+td,th{padding:7px 5px;text-align:right;border-bottom:1px solid #dfe8ea}th{background:#edf3f6}
+td:first-child,th:first-child{text-align:left}p{margin:.85em 0}code{overflow-wrap:anywhere}li{margin:.5em 0}
+@media(max-width:640px){body{font-size:14px}table{font-size:11px}td,th{padding:4px 2px}main{margin:0}}
+@media print{body{font-size:10pt;background:white}main{box-shadow:none;margin:0;padding:0}h2,h3{break-after:avoid}table,figure,aside,li{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style><main>
+<small>系统优化课程项目　 /　 FastCSV　 /　 完整实验</small>
+<h1>单线程 CSV 气温聚合的性能优化</h1>
+<p>从逐行拆分到开放寻址哈希表 · C++20 · arm64</p>
+<aside>在 10,000,000 行、1,000 个候选站点的输入上，V4 耗时 <b>328.35 ms</b>，吞吐量 <b>618.3 MB/s</b>。
+相对同样开启 -O3 的 V1 加速 <b>2.43×</b>，相对 -O0 的 V0 加速 12.51×。手写优化中，V2 · 字段视图 这一步节省的时间最多。</aside>
+<h2>01　任务与实验设计</h2>
+<p>逐站汇总气温时，程序每行都要定位字段、解析数字、查找站点并更新统计值。研究目标是找出最值得优化的步骤，并测量数据结构改变带来的内存代价。输出按站名排序，包含最小值、均值、最大值、计数和十分之一度单位的总和。均值保留一位小数，正负半值均向远离零的方向舍入。</p>
+<p>使用 Python 随机种子 42，等概率选择固定长度站名和 −50.0 至 50.0 ℃ 的一位小数温度。最大文件 203.01 MB。另取<a href="https://www.hko.gov.hk/en/wxinfo/pastwx/2024/ywx2024.htm">香港天文台 2024 年表 2a</a>的 12 个月平均气温做小样本校验，按月等权，其结果不用于推断真实性能。</p>
+<p>Darwin 27.2.0 · arm64 · 12 个逻辑 CPU · Apple clang version 21.0.0 (clang-2100.4.1.1) · Python 3.13.18。每个程序单线程运行，预热一次，之后每轮随机排列各版本，共 5 轮。用单调时钟测量子进程启动至退出，含文件读取、排序与写出，不含生成和校验。没有清空系统文件缓存，也没有强制刷盘。</p>
+<h2>02　每次修改解决什么问题</h2>
+<ol><li><b>V0 与 V1</b>　两者都用 getline、stringstream、stod 和 unordered_map，采用补偿求和降低累积误差。编译参数从 -O0 改为 -O3，源码一致。</li>
+<li><b>V2</b>　每行查找一次逗号，通过 string_view 引用字段，调用 strtod 读取行尾数字。只在遇到新站点时持久化键。读取行本身仍有缓冲区复制。</li>
+<li><b>V3</b>　校验固定格式后，直接把数字字符组合成整数。64 位累加器在十亿行上界下最多累积 999 × 10⁹，足以精确表示。整数除法只在输出时执行。</li>
+<li><b>V4</b>　沿用 V3 的哈希函数、解析和聚合逻辑，将标准表换为连续槽位。初始 64 槽，线性探测，哈希相等后仍比较键。预计占用超过 70% 时容量翻倍并重排。</li></ol>
+<h2>03　端到端性能</h2>
+<h3>图 1　10,000,000 行输入的吞吐量（MB/s，越高越好）</h3><section><div class="bar"><b>V0 · 朴素</b><div><i style="width:7.991%"></i></div><strong>49.4</strong></div><div class="bar"><b>V1 · 编译</b><div><i style="width:41.114%"></i></div><strong>254.2</strong></div><div class="bar"><b>V2 · 字段视图</b><div><i style="width:77.400%"></i></div><strong>478.5</strong></div><div class="bar"><b>V3 · 定点</b><div><i style="width:95.285%"></i></div><strong>589.1</strong></div><div class="bar"><b>V4 · 探测表</b><div><i style="width:100.000%"></i></div><strong>618.3</strong></div></section>
+<h3>表 1　同一输入的耗时与逐步加速比</h3><table><thead><tr><th>版本</th><th>中位数 ms</th><th>标准差 ms</th><th>相对前版</th><th>相对 V1</th><th>百万行/s</th></tr></thead><tbody><tr><td>V0</td><td>4,109.01</td><td>11.84</td><td>—</td><td>0.19×</td><td>2.43</td></tr><tr><td>V1</td><td>798.64</td><td>20.86</td><td>5.14×</td><td>1.00×</td><td>12.52</td></tr><tr><td>V2</td><td>424.23</td><td>3.64</td><td>1.88×</td><td>1.88×</td><td>23.57</td></tr><tr><td>V3</td><td>344.60</td><td>2.50</td><td>1.23×</td><td>2.32×</td><td>29.02</td></tr><tr><td>V4</td><td>328.35</td><td>3.78</td><td>1.05×</td><td>2.43×</td><td>30.46</td></tr></tbody></table>
+<p>编译优化带来 5.14× 加速。固定 -O3 后，V2 相比 V1 每次节省 374.42 ms，V3 再节省 79.63 ms。V4 与 V3 的耗时差为 16.25 ms。表中标准差是样本标准差，加速比由中位数相除得到。</p>
+<h3>表 2　站点池固定为 1,000 时的中位耗时（ms）</h3><table><thead><tr><th>行数</th><th>V0</th><th>V1</th><th>V2</th><th>V3</th><th>V4</th></tr></thead><tbody><tr><td>100,000</td><td>45.27</td><td>10.87</td><td>6.62</td><td>5.98</td><td>5.70</td></tr><tr><td>1,000,000</td><td>404.59</td><td>79.87</td><td>43.15</td><td>35.60</td><td>34.17</td></tr><tr><td>10,000,000</td><td>4,109.01</td><td>798.64</td><td>424.23</td><td>344.60</td><td>328.35</td></tr></tbody></table>
+<p>小文件测量包含固定的进程启动和结果输出成本。大文件更能反映持续逐行处理的吞吐。</p>
+<h2>04　瓶颈如何变化</h2>
+<h3>表 3　1,000,000 行、1,000 个候选站点的分段计时</h3><table><thead><tr><th>版本</th><th>读取 ns/行</th><th>解析 ns/行</th><th>更新 ns/行</th></tr></thead><tbody><tr><td>V1</td><td>25.03</td><td>48.52</td><td>18.25</td></tr><tr><td>V2</td><td>20.84</td><td>20.84</td><td>15.76</td></tr><tr><td>V3</td><td>21.15</td><td>14.01</td><td>16.25</td></tr><tr><td>V4</td><td>20.78</td><td>13.61</td><td>14.23</td></tr></tbody></table>
+<p>以逐行插桩的 3 次中位数为准。V1 到 V2 的解析时间从 48.52 变为 20.84 ns/行。V3 的解析时间为 14.01 ns/行，此时读行和查表更新的开销值得关注。分段计时包含时钟调用开销，未计排序和输出，不能直接累加代替表 1 的耗时。</p>
+<h3>表 4　固定 1,000,000 行，改变站点池大小</h3><table><thead><tr><th>站点池</th><th>V3 ms</th><th>V4 ms</th><th>V3 / V4</th><th>V3 MiB</th><th>V4 MiB</th></tr></thead><tbody><tr><td>100</td><td>34.13</td><td>32.72</td><td>1.043×</td><td>1.78</td><td>1.77</td></tr><tr><td>1,000</td><td>35.60</td><td>34.17</td><td>1.042×</td><td>1.91</td><td>2.03</td></tr><tr><td>100,000</td><td>86.04</td><td>78.87</td><td>1.091×</td><td>14.12</td><td>29.81</td></tr></tbody></table>
+<p>10 万站点池下，V4 耗时为 V3 的 91.7%，峰值常驻内存为 2.11 倍。开放寻址需要预留空槽，扩容时新旧数组短暂共存。内存受限时应同时比较 V3。RSS 由 wait4 独立采样 3 次取中位数。此处没有采集硬件缓存计数器，无法把耗时变化全部归因于缓存命中率。</p>
+<h2>05　对照实现与验证</h2>
+<h3>表 5　1,000,000 行的编译级别和 Python 对照</h3><table><thead><tr><th>实现</th><th>中位数 ms</th><th>吞吐 MB/s</th></tr></thead><tbody><tr><td>-O0</td><td>404.59</td><td>50.2</td></tr><tr><td>-O1</td><td>89.73</td><td>226.2</td></tr><tr><td>-O2</td><td>78.42</td><td>258.9</td></tr><tr><td>-O3</td><td>79.87</td><td>254.2</td></tr><tr><td>V4 -O3</td><td>34.17</td><td>594.1</td></tr><tr><td>Python csv + Decimal</td><td>388.96</td><td>52.2</td></tr></tbody></table>
+<p>前四行只改变编译优化级别。独立对照程序使用 Python 标准库 csv、Decimal 和字典，V4 的吞吐是它的 11.38 倍。这一比较同时包含语言运行时、解析规则和进程启动的差异。实验只覆盖受限双列格式，无法推广到通用 CSV 引擎。</p>
+<p>每组输入生成时直接从整数构造期望结果。全部 110 次正式运行均通过输出 SHA-256 校验。测试覆盖负数舍入、无尾换行、长站名、中文、扩容、错误输入和文件缺失。</p>
+<aside><code>PASS 5 versions x (9 valid + 20 invalid + 1 missing file)</code></aside>
+<h2>06　复现与边界</h2>
+<p>在项目根目录运行 <code>./run_all.sh</code>。同目录的 raw.csv、profile.csv、memory.csv、summary.csv、manifest.csv 和 environment.json 分别保存逐轮数据、分段耗时、峰值内存、汇总、输入校验值和环境。实验采用固定长度、均匀分布的合成站名；真实站名长度、热点分布和冷缓存会改变结果。</p>
+<p>项目使用 Codex 辅助实现与实验整理。运行和验证无需模型服务，所有数值均由本地脚本从测量记录计算。</p>
+</main></html>
